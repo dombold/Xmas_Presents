@@ -4,6 +4,21 @@ import { startTransition, useActionState, useMemo, useState } from "react";
 import Link from "next/link";
 import { saveGift } from "@/app/actions";
 import { formatMoney, giftShares, parseDollars, type HouseholdRef, type PersonRef } from "@/lib/split";
+import { linkLabel } from "@/lib/permissions";
+
+export type WishOption = { id: string; personId: string; text: string | null; url: string | null };
+
+/** What a wishlist idea fills in: a description, and the link as the note (if it fits). */
+function wishPrefill(w: WishOption) {
+  return {
+    description: (w.text || (w.url ? `Present from ${linkLabel(w.url)}` : "")).slice(0, 200),
+    note: w.url && w.url.length <= 500 ? w.url : "",
+  };
+}
+
+function wishLabel(w: WishOption) {
+  return w.text ? (w.url ? `${w.text} (${linkLabel(w.url)})` : w.text) : w.url ? linkLabel(w.url) : "";
+}
 
 type Props = {
   households: HouseholdRef[];
@@ -25,6 +40,10 @@ type Props = {
     note: string | null;
     recipientIds: string[];
   };
+  /** New presents only: unbought wishlist ideas for people the viewer can buy for. */
+  wishes?: WishOption[];
+  /** Preselect this idea (from "I've bought this" on the wishlist). */
+  initialWishId?: string;
 };
 
 export default function GiftForm({
@@ -36,13 +55,40 @@ export default function GiftForm({
   viewerHouseholdId,
   viewerPersonId,
   gift,
+  wishes = [],
+  initialWishId,
 }: Props) {
+  const initialWish = wishes.find((w) => w.id === initialWishId);
   const [state, action, pending] = useActionState(saveGift, undefined);
-  const [recipientIds, setRecipientIds] = useState<string[]>(gift?.recipientIds ?? []);
+  const [recipientIds, setRecipientIds] = useState<string[]>(
+    gift?.recipientIds ?? (initialWish ? [initialWish.personId] : []),
+  );
   const [cost, setCost] = useState(gift ? (gift.costCents / 100).toFixed(2) : "");
   // All fields are controlled so they survive React's form reset when the server returns an error.
-  const [description, setDescription] = useState(gift?.description ?? "");
-  const [note, setNote] = useState(gift?.note ?? "");
+  const [description, setDescription] = useState(
+    gift?.description ?? (initialWish ? wishPrefill(initialWish).description : ""),
+  );
+  const [note, setNote] = useState(gift?.note ?? (initialWish ? wishPrefill(initialWish).note : ""));
+  const [wishId, setWishId] = useState(initialWish?.id ?? "");
+
+  // Only ideas for the people ticked; a chosen idea drops away if its person is unticked.
+  const availableWishes = wishes.filter((w) => recipientIds.includes(w.personId));
+  const chosenWish = availableWishes.find((w) => w.id === wishId);
+
+  function chooseWish(id: string) {
+    const prev = chosenWish ? wishPrefill(chosenWish) : null;
+    const next = availableWishes.find((w) => w.id === id);
+    setWishId(next?.id ?? "");
+    if (next) {
+      const fill = wishPrefill(next);
+      setDescription(fill.description);
+      setNote(fill.note);
+    } else if (prev) {
+      // Back to "something else": clear what the idea filled in, unless it's been edited since.
+      if (description === prev.description) setDescription("");
+      if (note === prev.note) setNote("");
+    }
+  }
 
   const peopleById = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);
   const groups = [
@@ -73,6 +119,7 @@ export default function GiftForm({
     >
       {gift && <input type="hidden" name="id" value={gift.id} />}
       <input type="hidden" name="year" value={year} />
+      {chosenWish && <input type="hidden" name="wishlistItemId" value={chosenWish.id} />}
 
       <p>
         <span className="font-semibold">Bought by:</span> {buyerName}
@@ -123,6 +170,40 @@ export default function GiftForm({
           })}
         </div>
       </fieldset>
+
+      {!gift && availableWishes.length > 0 && (
+        <div>
+          <label htmlFor="wish" className="block font-semibold">
+            From their wishlist
+          </label>
+          <p className="mt-1 text-sm text-muted">
+            Pick an idea and it comes off the wishlist for everyone except the person it&apos;s for.
+          </p>
+          <select
+            id="wish"
+            value={chosenWish?.id ?? ""}
+            onChange={(e) => chooseWish(e.target.value)}
+            className="input mt-2"
+          >
+            <option value="">Something else (type it in below)</option>
+            {availableWishes.map((w) => (
+              <option key={w.id} value={w.id}>
+                {`${recipientIds.length > 1 ? `${peopleById.get(w.personId)?.name}: ` : ""}${wishLabel(w)}`}
+              </option>
+            ))}
+          </select>
+          {chosenWish?.url && (
+            <a
+              href={chosenWish.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2 inline-block text-sm text-primary underline"
+            >
+              Open the link ↗
+            </a>
+          )}
+        </div>
+      )}
 
       <div className="grid gap-6 sm:grid-cols-2">
         <div>

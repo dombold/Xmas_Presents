@@ -3,7 +3,8 @@ import { Suspense } from "react";
 import GiftForm from "@/components/GiftForm";
 import PageHeading from "@/components/PageHeading";
 import { requireSession } from "@/lib/session";
-import { loadFamily } from "@/lib/queries";
+import { loadClaimableWishes, loadFamily } from "@/lib/queries";
+import { isHiddenFrom } from "@/lib/split";
 import { parseYear } from "@/lib/years";
 
 export const metadata: Metadata = { title: "Add a Present" };
@@ -24,17 +25,26 @@ export default function NewPresentPage({ searchParams }: PageProps<"/presents/ne
 
 async function NewPresent({ searchParams }: { searchParams: PageProps<"/presents/new">["searchParams"] }) {
   const session = await requireSession();
-  const year = parseYear((await searchParams).year);
+  const params = await searchParams;
+  const year = parseYear(params.year);
+  const wish = Array.isArray(params.wish) ? params.wish[0] : params.wish;
   const { households, people } = await loadFamily();
+  const current = people.filter((p) => !p.retired);
+  // Ideas only for people you can buy for (not yourself or your own household).
+  const peopleById = new Map(people.map((p) => [p.id, p]));
+  const buyable = current.filter((p) => !isHiddenFrom([p.id], session, peopleById)).map((p) => p.id);
+  const wishes = await loadClaimableWishes(buyable);
   return (
     <GiftForm
       households={households}
-      people={people.filter((p) => !p.retired)}
+      people={current}
       year={year}
       buyerId={session.householdId}
       buyerName={households.find((h) => h.id === session.householdId)?.name ?? session.name}
       viewerHouseholdId={session.householdId}
       viewerPersonId={session.personId}
+      wishes={wishes}
+      initialWishId={wish}
     />
   );
 }

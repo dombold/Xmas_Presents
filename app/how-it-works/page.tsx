@@ -9,6 +9,7 @@ export const metadata: Metadata = { title: "Guide" };
 
 const sections = [
   { id: "adding", icon: "🎁", title: "Adding a present" },
+  { id: "wishlist", icon: "📝", title: "The wishlist" },
   { id: "limits", icon: "💰", title: "Spending limits" },
   { id: "sharing", icon: "🤝", title: "Who pays for whom" },
   { id: "settling", icon: "⚖️", title: "Balances and settling up" },
@@ -69,6 +70,25 @@ export default function HowItWorksPage() {
             Add each present your household has bought — who it&apos;s for, what it is and what it cost. If one present
             is for more than one person (say, a couple), tick them all and the cost is split evenly between them.
           </p>
+        </section>
+
+        <section id="wishlist" className="card scroll-mt-6 p-6">
+          <Heading id="wishlist" />
+          <ul className="mt-2 list-disc space-y-2 pl-5">
+            <li>
+              Anyone can add present ideas for themselves or anyone else — a description, a link to the product, or
+              both. Everyone can see every idea that hasn&apos;t been bought yet.
+            </li>
+            <li>
+              When you add a present, tick who it&apos;s for and pick one of their ideas from the list, or type in
+              something else. You can also tap <strong>I&apos;ve bought this</strong> on the wishlist.
+            </li>
+            <li>
+              A bought idea comes off the wishlist for everyone except the person it&apos;s for — they still see it, so
+              they can&apos;t tell it&apos;s been bought. Delete the present and the idea goes back on the list.
+            </li>
+            <li>Ideas can be deleted by whoever added them, the person they&apos;re for, or the site admin.</li>
+          </ul>
         </section>
 
         <Suspense fallback={null}>

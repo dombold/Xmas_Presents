@@ -10,9 +10,9 @@ datasource db {
 /// A paying unit: a sibling on their own, or a sibling and partner.
 /// Presents are paid for by households and costs are shared between them.
 model Household {
-  id        String   @id @default(cuid())
-  name      String   @unique
-  sortOrder Int      @default(0)
+  id        String       @id @default(cuid())
+  name      String       @unique
+  sortOrder Int          @default(0)
   members   Person[]
   gifts     Gift[]
   paysOut   Settlement[] @relation("SettlementFrom")
@@ -42,26 +42,30 @@ model Person {
   received       GiftRecipient[]
   giftsEntered   Gift[]          @relation("EnteredBy")
   settlements    Settlement[]
+  wishes         WishlistItem[]  @relation("Wishes")
+  wishesAdded    WishlistItem[]  @relation("WishesAdded")
 
   @@index([householdId])
 }
 
 model Gift {
-  id          String          @id @default(cuid())
-  year        Int
+  id           String          @id @default(cuid())
+  year         Int
   /// Null: bought by the person who entered it (a shared recipient who can sign in) with their own
   /// money. Listed so nobody doubles up, but never split and not counted as anyone being covered.
-  buyerId     String?
-  buyer       Household?      @relation(fields: [buyerId], references: [id], onDelete: Restrict)
-  description String
+  buyerId      String?
+  buyer        Household?      @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+  description  String
   /// Whole cents to avoid floating point drift.
-  costCents   Int
-  note        String?
-  enteredById String?
-  enteredBy   Person?         @relation("EnteredBy", fields: [enteredById], references: [id], onDelete: SetNull)
-  recipients  GiftRecipient[]
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
+  costCents    Int
+  note         String?
+  enteredById  String?
+  enteredBy    Person?         @relation("EnteredBy", fields: [enteredById], references: [id], onDelete: SetNull)
+  recipients   GiftRecipient[]
+  /// The wishlist idea this present was bought from, if any.
+  wishlistItem WishlistItem?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
 
   @@index([year])
   @@index([buyerId])
@@ -95,4 +99,22 @@ model Settlement {
   settledAt       DateTime  @default(now())
 
   @@id([year, fromHouseholdId, toHouseholdId])
+}
+
+/// A present idea for someone: some text, a product link, or both. Once a present is recorded from
+/// it, it's "claimed": hidden from everyone except the person it's for, so they can't tell it's been bought.
+model WishlistItem {
+  id            String   @id @default(cuid())
+  personId      String
+  person        Person   @relation("Wishes", fields: [personId], references: [id], onDelete: Cascade)
+  text          String?
+  url           String?
+  addedById     String?
+  addedBy       Person?  @relation("WishesAdded", fields: [addedById], references: [id], onDelete: SetNull)
+  /// Set when a present is recorded from this idea. Deleting that present un-claims it.
+  claimedGiftId String?  @unique
+  claimedGift   Gift?    @relation(fields: [claimedGiftId], references: [id], onDelete: SetNull)
+  createdAt     DateTime @default(now())
+
+  @@index([personId])
 }

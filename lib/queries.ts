@@ -46,6 +46,33 @@ export async function loadTransfers(year: number) {
   return settleUp(summarise(gifts, households, people));
 }
 
+/** Every wishlist idea for one person; filter with isWishVisible before showing any. */
+export async function loadWishlist(personId: string) {
+  const items = await prisma.wishlistItem.findMany({
+    where: { personId },
+    orderBy: { createdAt: "asc" },
+    select: {
+      id: true,
+      personId: true,
+      text: true,
+      url: true,
+      addedById: true,
+      addedBy: { select: { name: true } },
+      claimedGift: { select: { year: true } },
+    },
+  });
+  return items.map(({ claimedGift, ...w }) => ({ ...w, claimedYear: claimedGift?.year ?? null }));
+}
+
+/** Ideas nobody has bought yet, for the given people (the Add a Present dropdown). */
+export async function loadClaimableWishes(personIds: string[]) {
+  return prisma.wishlistItem.findMany({
+    where: { personId: { in: personIds }, claimedGiftId: null },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, personId: true, text: true, url: true },
+  });
+}
+
 export type LoadedGift = Awaited<ReturnType<typeof loadGifts>>[number];
 
 /** Years that have presents, plus the current year, newest first. */

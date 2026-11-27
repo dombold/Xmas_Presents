@@ -7,5 +7,6 @@ export const site = {
 export const navLinks = [
   { href: "/", label: "Presents" },
   { href: "/presents/new", label: "Add a Present" },
+  { href: "/wishlist", label: "Wishlist" },
   { href: "/how-it-works", label: "Guide" },
 ];

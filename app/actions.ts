@@ -9,9 +9,10 @@ import { getSession, setSessionCookie, type Session } from "@/lib/session";
 import { SESSION_COOKIE, familyPinMatches } from "@/lib/sessionToken";
 import { PIN_PATTERN, hashPin, verifyPin } from "@/lib/pinHash";
 import { allowAttempt, clearFailures, recordFailure } from "@/lib/rateLimit";
-import { canEditGift } from "@/lib/permissions";
+import { canDeleteWish, canEditGift, isWishVisible, safeUrl } from "@/lib/permissions";
 import { loadTransfers } from "@/lib/queries";
 import { invalidRecipientIds, isHiddenFrom, parseDollars } from "@/lib/split";
+import { currentYear } from "@/lib/years";
 
 export type FormState = { error?: string } | undefined;
 
@@ -134,7 +135,12 @@ const GiftSchema = z.object({
   cost: z.string().trim().min(1, "Enter the cost"),
   note: z.string().trim().max(500).optional(),
   recipientIds: z.array(z.string().min(1)).min(1, "Choose who it's for").max(20),
+  /** New presents only: the wishlist idea it was bought from. */
+  wishlistItemId: z.string().min(1).optional(),
 });
+
+/** Thrown inside a transaction to roll it back when a wishlist idea was claimed by someone else first. */
+class WishTakenError extends Error {}
 
 async function peopleMap(ids: string[]) {
   const people = await prisma.person.findMany({
@@ -154,6 +160,7 @@ export async function saveGift(_prev: FormState, formData: FormData): Promise<Fo
     cost: formData.get("cost"),
     note: formData.get("note") || undefined,
     recipientIds: formData.getAll("recipientIds"),
+    wishlistItemId: formData.get("wishlistItemId") || undefined,
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const data = parsed.data;
@@ -209,18 +216,42 @@ export async function saveGift(_prev: FormState, formData: FormData): Promise<Fo
         where: { id: data.id },
         data: { ...fields, recipients: { create: recipientIds.map((personId) => ({ personId })) } },
       }),
+      // If the person a wishlist idea was for is no longer on this present, the idea goes back on their list.
+      prisma.wishlistItem.updateMany({
+        where: { claimedGiftId: data.id, personId: { notIn: recipientIds } },
+        data: { claimedGiftId: null },
+      }),
     ]);
   } else {
-    await prisma.gift.create({
-      data: {
-        ...fields,
-        enteredById: session.personId,
-        recipients: { create: recipientIds.map((personId) => ({ personId })) },
-      },
-    });
+    try {
+      await prisma.$transaction(async (tx) => {
+        const gift = await tx.gift.create({
+          data: {
+            ...fields,
+            enteredById: session.personId,
+            recipients: { create: recipientIds.map((personId) => ({ personId })) },
+          },
+          select: { id: true },
+        });
+        if (data.wishlistItemId) {
+          // Only claims an idea that's still unbought and is for one of this present's recipients.
+          const claimed = await tx.wishlistItem.updateMany({
+            where: { id: data.wishlistItemId, claimedGiftId: null, personId: { in: recipientIds } },
+            data: { claimedGiftId: gift.id },
+          });
+          if (claimed.count === 0) throw new WishTakenError();
+        }
+      });
+    } catch (e) {
+      if (e instanceof WishTakenError) {
+        return { error: "Someone has just bought that wishlist idea — choose another or type your own." };
+      }
+      throw e;
+    }
   }
 
   revalidatePath("/");
+  revalidatePath("/wishlist");
   redirect(`/?year=${data.year}`);
 }
 
@@ -237,7 +268,60 @@ export async function deleteGift(formData: FormData) {
     if (!hidden && canEditGift(gift, session)) await prisma.gift.delete({ where: { id } });
   }
   revalidatePath("/");
+  revalidatePath("/wishlist");
   redirect(`/?year=${gift?.year ?? ""}`);
+}
+
+// ---------- Wishlist ----------
+
+const WishSchema = z.object({
+  personId: z.string().min(1, "Choose who it's for"),
+  text: z.string().trim().max(200, "Keep the idea under 200 characters").optional(),
+  url: z.string().trim().max(1000, "That link is too long").optional(),
+});
+
+export async function addWish(_prev: FormState, formData: FormData): Promise<FormState> {
+  const session = await requireActionSession();
+  const parsed = WishSchema.safeParse({
+    personId: formData.get("personId"),
+    text: formData.get("text") || undefined,
+    url: formData.get("url") || undefined,
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { personId, text } = parsed.data;
+  if (!text && !parsed.data.url) return { error: "Describe the idea or paste a link (or both)." };
+
+  let url: string | null = null;
+  if (parsed.data.url) {
+    // Let people paste "example.com/thing" without the https://.
+    const raw = /^[a-z][a-z0-9+.-]*:/i.test(parsed.data.url) ? parsed.data.url : `https://${parsed.data.url}`;
+    url = safeUrl(raw);
+    if (!url) return { error: "That link doesn't look right — paste the full web address." };
+  }
+
+  const person = await prisma.person.findUnique({ where: { id: personId }, select: { retired: true } });
+  if (!person || person.retired) return { error: "Choose who it's for from the list." };
+
+  await prisma.wishlistItem.create({ data: { personId, text: text || null, url, addedById: session.personId } });
+  revalidatePath("/wishlist");
+  return undefined;
+}
+
+export async function deleteWish(formData: FormData) {
+  const session = await requireActionSession();
+  const id = z.string().min(1).parse(formData.get("id"));
+  const item = await prisma.wishlistItem.findUnique({
+    where: { id },
+    select: { personId: true, addedById: true, claimedGift: { select: { year: true } } },
+  });
+  if (item) {
+    const wish = { ...item, claimedYear: item.claimedGift?.year ?? null };
+    // The present bought from a claimed idea is left alone.
+    if (isWishVisible(wish, session, currentYear()) && canDeleteWish(wish, session)) {
+      await prisma.wishlistItem.delete({ where: { id } });
+    }
+  }
+  revalidatePath("/wishlist");
 }
 
 // ---------- Settle up ----------
