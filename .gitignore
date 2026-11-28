@@ -56,6 +56,7 @@ next-env.d.ts
 
 # local deploy config
 /.claude
+CLAUDE.md
 
 # Windows download metadata
 *:Zone.Identifier
