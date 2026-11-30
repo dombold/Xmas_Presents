@@ -11,7 +11,8 @@
     "db:seed": "tsx prisma/seed.ts",
     "typecheck": "tsc --noEmit",
     "pin:reset": "tsx tools/reset-pin.ts",
-    "settle:past": "tsx tools/settle-past-years.ts"
+    "settle:past": "tsx tools/settle-past-years.ts",
+    "wish:pictures": "tsx tools/wishlist-pictures.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

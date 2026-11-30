@@ -71,6 +71,7 @@ export async function loadWishlist(personId: string, occasion: Occasion) {
       personId: true,
       text: true,
       url: true,
+      imageUrl: true,
       addedById: true,
       addedBy: { select: { name: true } },
       claimedGift: { select: { year: true } },

@@ -128,6 +128,8 @@ model WishlistItem {
   person        Person   @relation("Wishes", fields: [personId], references: [id], onDelete: Cascade)
   text          String?
   url           String?
+  /// Preview picture found on the linked page (og:image etc.) when the idea was added. https only.
+  imageUrl      String?
   addedById     String?
   addedBy       Person?  @relation("WishesAdded", fields: [addedById], references: [id], onDelete: SetNull)
   /// Set when a present is recorded from this idea. Deleting that present un-claims it.

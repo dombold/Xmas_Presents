@@ -28,6 +28,9 @@ partner or child, edit it and re-run `npm run db:seed` (it adds and updates peop
 Birthdays use the same cost-split rules, but each person's birthday in a year is balanced and settled
 up on its own. Set dates in `data/family.json` as `"birthdays": { "Name": "MM-DD" }` (no year), and
 list anyone who shouldn't be in the Birthdays section in `"noBirthdays"`. Then re-run `npm run db:seed`.
+Wishlist ideas with a link show the product's picture, fetched from the page when the idea is added.
+After deploying this for the first time, run `npm run wish:pictures` on the server to fill in existing ideas.
+
 Birthday presents and wishlist ideas are kept separate from Christmas ones (`occasion` on `Gift` and `WishlistItem`).
 
 ## PINs and admins

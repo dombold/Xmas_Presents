@@ -12,6 +12,7 @@ import { allowAttempt, clearFailures, recordFailure } from "@/lib/rateLimit";
 import { canDeleteWish, canEditGift, christmasOver, isWishVisible, safeUrl } from "@/lib/permissions";
 import { loadBirthdayTransfers, loadTransfers } from "@/lib/queries";
 import { birthdayPassed } from "@/lib/birthdays";
+import { fetchPreviewImage } from "@/lib/linkPreview";
 import { invalidRecipientIds, isHiddenFrom, parseDollars } from "@/lib/split";
 import { currentYear, now } from "@/lib/years";
 
@@ -327,8 +328,10 @@ export async function addWish(_prev: FormState, formData: FormData): Promise<For
     return { error: "Choose who it's for from the list." };
   }
 
+  // A picture of the product for the list, if the page has one (a few seconds at most; never fails the add).
+  const imageUrl = url ? await fetchPreviewImage(url) : null;
   await prisma.wishlistItem.create({
-    data: { occasion, personId, text: text || null, url, addedById: session.personId },
+    data: { occasion, personId, text: text || null, url, imageUrl, addedById: session.personId },
   });
   revalidatePath(occasion === "BIRTHDAY" ? "/birthdays/wishlist" : "/wishlist");
   return undefined;

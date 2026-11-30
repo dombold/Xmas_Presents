@@ -1,6 +1,7 @@
 import Link from "next/link";
 import WishlistForm from "@/components/WishlistForm";
 import DeleteWishButton from "@/components/DeleteWishButton";
+import WishThumbnail from "@/components/WishThumbnail";
 import { loadWishlist, type Occasion } from "@/lib/queries";
 import { canDeleteWish, isWishVisible, linkLabel } from "@/lib/permissions";
 import { isHiddenFrom } from "@/lib/split";
@@ -104,6 +105,7 @@ export default async function WishlistView({
             <ul className="card divide-y divide-border">
               {items.map((w) => (
                 <li key={w.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 p-4">
+                  <WishThumbnail imageUrl={w.imageUrl} url={w.url} label={w.text ?? (w.url ? linkLabel(w.url) : "idea")} />
                   <div className="min-w-0 flex-1">
                     {w.text && <p className="font-medium break-words">{w.text}</p>}
                     {w.url && (
@@ -120,7 +122,7 @@ export default async function WishlistView({
                       Added by {w.addedById === session.personId ? "you" : (w.addedBy?.name ?? "someone")}
                     </p>
                   </div>
-                  <div className="flex items-center gap-4">
+                  <div className="flex w-full items-center justify-end gap-4 sm:w-auto">
                     {canBuy && w.claimedYear === null && (
                       <Link href={buyHref(w.id, person.id)} className="text-sm font-medium text-accent hover:underline">
                         I&apos;ve bought this
