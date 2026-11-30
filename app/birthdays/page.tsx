@@ -5,7 +5,7 @@ import BirthdayCountdown from "@/components/BirthdayCountdown";
 import Sparkles from "@/components/Sparkles";
 import { requireSession } from "@/lib/session";
 import { birthdaySettlementKey, loadAllBirthdayGifts, loadBirthdaySettlements, loadFamily } from "@/lib/queries";
-import { birthdayPassed, formatBirthday, nextBirthdayYear, sortByNextBirthday } from "@/lib/birthdays";
+import { birthdayPassed, formatBirthday, nextBirthdayYear, sortByNextBirthday, upcomingBirthdays } from "@/lib/birthdays";
 import { formatMoney, isHiddenFrom, settleUp, summarise } from "@/lib/split";
 import { now } from "@/lib/years";
 
@@ -22,7 +22,7 @@ export default function BirthdaysPage() {
             Add what you&apos;ve bought for someone&apos;s birthday and the cost is shared out between the other
             households.
           </p>
-          <Suspense fallback={<div className="mt-6 h-36 max-w-md" />}>
+          <Suspense fallback={<div className="mt-6 h-40 max-w-md" />}>
             <Banner />
           </Suspense>
         </div>
@@ -37,11 +37,13 @@ export default function BirthdaysPage() {
 async function Banner() {
   await requireSession();
   const { people } = await loadFamily();
+  const birthdayPeople = people
+    .filter((p) => p.inBirthdays)
+    .map((p) => ({ name: p.name, birthdayMonth: p.birthdayMonth, birthdayDay: p.birthdayDay }));
   return (
     <BirthdayCountdown
-      people={people
-        .filter((p) => p.inBirthdays)
-        .map((p) => ({ name: p.name, birthdayMonth: p.birthdayMonth, birthdayDay: p.birthdayDay }))}
+      people={birthdayPeople}
+      initialCount={upcomingBirthdays(birthdayPeople, now()).length}
     />
   );
 }

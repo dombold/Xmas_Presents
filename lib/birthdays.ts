@@ -69,6 +69,34 @@ export function nextBirthdays<P extends BirthdayRef>(people: P[], now: Date): { 
   return best;
 }
 
+/** How close a later birthday must be to the next one to share the banner. */
+export const BANNER_WINDOW_DAYS = 14;
+
+/**
+ * The banner's birthdays: the next one, plus any others within `windowDays` of it, grouped by date
+ * (people sharing a day share a countdown), soonest first. Empty if no birthdays are set.
+ */
+export function upcomingBirthdays<P extends BirthdayRef>(
+  people: P[],
+  now: Date,
+  windowDays = BANNER_WINDOW_DAYS,
+): { date: Date; people: P[] }[] {
+  const byDate = new Map<number, { date: Date; people: P[] }>();
+  for (const p of people) {
+    if (p.birthdayMonth === null || p.birthdayDay === null) continue;
+    const { date } = nextOccurrence(p.birthdayMonth, p.birthdayDay, now);
+    const group = byDate.get(date.getTime());
+    if (group) group.people.push(p);
+    else byDate.set(date.getTime(), { date, people: [p] });
+  }
+  const groups = [...byDate.values()].sort((a, b) => a.date.getTime() - b.date.getTime());
+  if (groups.length === 0) return [];
+  const first = groups[0].date;
+  // Calendar days (not ms), so a daylight-saving change in between doesn't shift the cut-off.
+  const limit = new Date(first.getFullYear(), first.getMonth(), first.getDate() + windowDays);
+  return groups.filter((g) => g.date <= limit);
+}
+
 /** People with a birthday set, soonest next birthday first, then the rest in their given order. */
 export function sortByNextBirthday<P extends BirthdayRef>(people: P[], now: Date): P[] {
   const key = (p: P) =>
