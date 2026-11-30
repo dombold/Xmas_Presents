@@ -2,9 +2,9 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Xmas Presents",
-    short_name: "Xmas Presents",
-    description: "Track the family's Christmas presents and share the costs fairly.",
+    name: "Family Presents",
+    short_name: "Family Presents",
+    description: "Track the family's Christmas and birthday presents and share the costs fairly.",
     start_url: "/",
     display: "standalone",
     background_color: "#fdfaf5",

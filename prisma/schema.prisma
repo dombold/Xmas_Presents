@@ -7,49 +7,66 @@ datasource db {
   provider = "postgresql"
 }
 
+/// Which section a present or wishlist idea belongs to.
+enum Occasion {
+  CHRISTMAS
+  BIRTHDAY
+}
+
 /// A paying unit: a sibling on their own, or a sibling and partner.
 /// Presents are paid for by households and costs are shared between them.
 model Household {
-  id        String       @id @default(cuid())
-  name      String       @unique
-  sortOrder Int          @default(0)
-  members   Person[]
-  gifts     Gift[]
-  paysOut   Settlement[] @relation("SettlementFrom")
-  paidIn    Settlement[] @relation("SettlementTo")
+  id              String               @id @default(cuid())
+  name            String               @unique
+  sortOrder       Int                  @default(0)
+  members         Person[]
+  gifts           Gift[]
+  paysOut         Settlement[]         @relation("SettlementFrom")
+  paidIn          Settlement[]         @relation("SettlementTo")
+  birthdayPaysOut BirthdaySettlement[] @relation("BirthdaySettlementFrom")
+  birthdayPaidIn  BirthdaySettlement[] @relation("BirthdaySettlementTo")
 }
 
 /// Anyone who can receive a present. People in a household (adults and kids)
 /// are paid for by the *other* households; people with no household
 /// (e.g. grandparents) are shared by every household.
 model Person {
-  id             String          @id @default(cuid())
-  name           String          @unique
-  householdId    String?
-  household      Household?      @relation(fields: [householdId], references: [id], onDelete: Restrict)
+  id                  String               @id @default(cuid())
+  name                String               @unique
+  householdId         String?
+  household           Household?           @relation(fields: [householdId], references: [id], onDelete: Restrict)
   /// Adults who can sign in and enter presents.
-  canLogin       Boolean         @default(false)
+  canLogin            Boolean              @default(false)
   /// Personal PIN (scrypt). Null until the person first signs in with the family PIN and sets one.
-  pinHash        String?
+  pinHash             String?
   /// Bumped when the PIN changes or is reset; signs out every existing session for this person.
-  sessionVersion Int             @default(0)
+  sessionVersion      Int                  @default(0)
   /// Can edit or delete any present they can see. Set from data/family.json "admins".
-  isAdmin        Boolean         @default(false)
+  isAdmin             Boolean              @default(false)
   /// No longer bought for (data/family.json "pastShared"): kept so past years still add up,
   /// but left out of this year's lists and the add-a-present form.
-  retired        Boolean         @default(false)
-  sortOrder      Int             @default(0)
-  received       GiftRecipient[]
-  giftsEntered   Gift[]          @relation("EnteredBy")
-  settlements    Settlement[]
-  wishes         WishlistItem[]  @relation("Wishes")
-  wishesAdded    WishlistItem[]  @relation("WishesAdded")
+  retired             Boolean              @default(false)
+  /// In the Birthdays section (everyone current except data/family.json "noBirthdays"). Set by the seed.
+  inBirthdays         Boolean              @default(false)
+  /// Birthday month (1–12) and day, from data/family.json "birthdays". Null until it's been added.
+  birthdayMonth       Int?
+  birthdayDay         Int?
+  sortOrder           Int                  @default(0)
+  received            GiftRecipient[]
+  giftsEntered        Gift[]               @relation("EnteredBy")
+  settlements         Settlement[]
+  birthdaySettlements BirthdaySettlement[] @relation("BirthdaySettlementBy")
+  birthdaysSettled    BirthdaySettlement[] @relation("BirthdaySettlementFor")
+  wishes              WishlistItem[]       @relation("Wishes")
+  wishesAdded         WishlistItem[]       @relation("WishesAdded")
 
   @@index([householdId])
 }
 
 model Gift {
   id           String          @id @default(cuid())
+  occasion     Occasion        @default(CHRISTMAS)
+  /// Christmas: that Christmas's year. Birthday: the year of the birthday it's for.
   year         Int
   /// Null: bought by the person who entered it (a shared recipient who can sign in) with their own
   /// money. Listed so nobody doubles up, but never split and not counted as anyone being covered.
@@ -68,6 +85,7 @@ model Gift {
   updatedAt    DateTime        @updatedAt
 
   @@index([year])
+  @@index([occasion, year])
   @@index([buyerId])
 }
 
@@ -106,6 +124,7 @@ model Settlement {
 model WishlistItem {
   id            String   @id @default(cuid())
   personId      String
+  occasion      Occasion @default(CHRISTMAS)
   person        Person   @relation("Wishes", fields: [personId], references: [id], onDelete: Cascade)
   text          String?
   url           String?
@@ -116,5 +135,26 @@ model WishlistItem {
   claimedGift   Gift?    @relation(fields: [claimedGiftId], references: [id], onDelete: SetNull)
   createdAt     DateTime @default(now())
 
+  @@index([personId])
+  @@index([personId, occasion])
+}
+
+/// A birthday "Settle up" payment the payee has ticked as received. Birthdays are settled one at a
+/// time: each person's birthday in a year has its own payments, worked out from its presents.
+model BirthdaySettlement {
+  year            Int
+  /// Whose birthday it was.
+  personId        String
+  person          Person    @relation("BirthdaySettlementFor", fields: [personId], references: [id], onDelete: Cascade)
+  fromHouseholdId String
+  from            Household @relation("BirthdaySettlementFrom", fields: [fromHouseholdId], references: [id], onDelete: Cascade)
+  toHouseholdId   String
+  to              Household @relation("BirthdaySettlementTo", fields: [toHouseholdId], references: [id], onDelete: Cascade)
+  amountCents     Int
+  settledById     String?
+  settledBy       Person?   @relation("BirthdaySettlementBy", fields: [settledById], references: [id], onDelete: SetNull)
+  settledAt       DateTime  @default(now())
+
+  @@id([year, personId, fromHouseholdId, toHouseholdId])
   @@index([personId])
 }

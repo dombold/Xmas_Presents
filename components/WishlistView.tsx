@@ -1,49 +1,60 @@
-import type { Metadata } from "next";
-import { Suspense } from "react";
 import Link from "next/link";
-import PageHeading from "@/components/PageHeading";
 import WishlistForm from "@/components/WishlistForm";
 import DeleteWishButton from "@/components/DeleteWishButton";
-import { requireSession } from "@/lib/session";
-import { loadFamily, loadWishlist } from "@/lib/queries";
+import { loadWishlist, type Occasion } from "@/lib/queries";
 import { canDeleteWish, isWishVisible, linkLabel } from "@/lib/permissions";
 import { isHiddenFrom } from "@/lib/split";
-import { currentYear } from "@/lib/years";
+import type { Session } from "@/lib/session";
 
-export const metadata: Metadata = { title: "Wishlist" };
+type WishPerson = { id: string; name: string; householdId: string | null };
 
-export default function WishlistPage({ searchParams }: PageProps<"/wishlist">) {
-  return (
-    <div className="mx-auto max-w-5xl px-4 py-12">
-      <PageHeading
-        title="Wishlist"
-        intro="Present ideas for everyone. Once someone buys an idea it disappears from the list — except for the person it's for, so it stays a surprise."
-      />
-      <Suspense fallback={<p className="text-muted">Loading…</p>}>
-        <Wishlist searchParams={searchParams} />
-      </Suspense>
-    </div>
-  );
-}
+type Props = {
+  session: Session;
+  occasion: Occasion;
+  households: { id: string; name: string }[];
+  /** Everyone whose list can be shown, in order. */
+  people: WishPerson[];
+  /** Every person (for the household check), not just those listed. */
+  everyone: WishPerson[];
+  requestedId: string | undefined;
+  /** e.g. "/wishlist": the person picker links to `${basePath}?person=`. */
+  basePath: string;
+  /** Where "I've bought this" goes for an idea. */
+  buyHref: (wishId: string, personId: string) => string;
+  /** Whether that person's occasion in a given year is over (bought ideas then drop off their list). */
+  isOver: (person: WishPerson, year: number) => boolean;
+  /** Extra line under a person's name in the picker (e.g. their birthday). */
+  subtitle?: (person: WishPerson) => string | null;
+};
 
-async function Wishlist({ searchParams }: { searchParams: PageProps<"/wishlist">["searchParams"] }) {
-  const session = await requireSession();
-  const raw = (await searchParams).person;
-  const { households, people: everyone } = await loadFamily();
-  const people = everyone.filter((p) => !p.retired);
-  const requested = Array.isArray(raw) ? raw[0] : raw;
-  const person = people.find((p) => p.id === requested) ?? people.find((p) => p.id === session.personId) ?? people[0];
+/** One person's wishlist with the person picker beside it. Shared by the Christmas and Birthday wishlists. */
+export default async function WishlistView({
+  session,
+  occasion,
+  households,
+  people,
+  everyone,
+  requestedId,
+  basePath,
+  buyHref,
+  isOver,
+  subtitle,
+}: Props) {
+  const person = people.find((p) => p.id === requestedId) ?? people.find((p) => p.id === session.personId) ?? people[0];
 
   const groups = [
     ...households.map((h) => ({ id: h.id, label: h.name, members: people.filter((p) => p.householdId === h.id) })),
     { id: "shared", label: "Everyone shares", members: people.filter((p) => p.householdId === null) },
   ].filter((g) => g.members.length > 0);
 
-  const thisYear = currentYear();
-  const items = person ? (await loadWishlist(person.id)).filter((w) => isWishVisible(w, session, thisYear)) : [];
+  const items = person
+    ? (await loadWishlist(person.id, occasion)).filter((w) =>
+        isWishVisible(w, session, (year) => isOver(person, year)),
+      )
+    : [];
   const isMe = person?.id === session.personId;
   // You can only record a present for someone outside your own household (and not yourself).
-  const canBuy = person ? !isHiddenFrom([person.id], session, new Map(people.map((p) => [p.id, p]))) : false;
+  const canBuy = person ? !isHiddenFrom([person.id], session, new Map(everyone.map((p) => [p.id, p]))) : false;
 
   return (
     <div className="grid gap-8 lg:grid-cols-[16rem_1fr]">
@@ -57,10 +68,11 @@ async function Wishlist({ searchParams }: { searchParams: PageProps<"/wishlist">
             <ul className="flex flex-wrap gap-2 lg:flex-col lg:gap-1">
               {g.members.map((p) => {
                 const current = p.id === person?.id;
+                const sub = subtitle?.(p);
                 return (
                   <li key={p.id}>
                     <Link
-                      href={`/wishlist?person=${p.id}`}
+                      href={`${basePath}?person=${p.id}`}
                       aria-current={current ? "page" : undefined}
                       className={`block rounded-md px-2 py-1 text-sm font-medium ${
                         current ? "bg-primary text-primary-foreground" : "hover:text-primary"
@@ -68,6 +80,9 @@ async function Wishlist({ searchParams }: { searchParams: PageProps<"/wishlist">
                     >
                       {p.name}
                       {p.id === session.personId ? " (you)" : ""}
+                      {sub && (
+                        <span className={`block text-xs font-normal ${current ? "" : "text-muted"}`}>{sub}</span>
+                      )}
                     </Link>
                   </li>
                 );
@@ -107,10 +122,7 @@ async function Wishlist({ searchParams }: { searchParams: PageProps<"/wishlist">
                   </div>
                   <div className="flex items-center gap-4">
                     {canBuy && w.claimedYear === null && (
-                      <Link
-                        href={`/presents/new?wish=${w.id}`}
-                        className="text-sm font-medium text-accent hover:underline"
-                      >
+                      <Link href={buyHref(w.id, person.id)} className="text-sm font-medium text-accent hover:underline">
                         I&apos;ve bought this
                       </Link>
                     )}
@@ -124,7 +136,7 @@ async function Wishlist({ searchParams }: { searchParams: PageProps<"/wishlist">
           <div className="card p-5">
             <h3 className="font-semibold">Add an idea{isMe ? "" : ` for ${person.name}`}</h3>
             {/* Keyed by person so the fields clear when switching lists. */}
-            <WishlistForm key={person.id} personId={person.id} />
+            <WishlistForm key={person.id} personId={person.id} occasion={occasion} />
           </div>
         </section>
       ) : (

@@ -9,10 +9,13 @@ import { getSession, setSessionCookie, type Session } from "@/lib/session";
 import { SESSION_COOKIE, familyPinMatches } from "@/lib/sessionToken";
 import { PIN_PATTERN, hashPin, verifyPin } from "@/lib/pinHash";
 import { allowAttempt, clearFailures, recordFailure } from "@/lib/rateLimit";
-import { canDeleteWish, canEditGift, isWishVisible, safeUrl } from "@/lib/permissions";
-import { loadTransfers } from "@/lib/queries";
+import { canDeleteWish, canEditGift, christmasOver, isWishVisible, safeUrl } from "@/lib/permissions";
+import { loadBirthdayTransfers, loadTransfers } from "@/lib/queries";
+import { birthdayPassed } from "@/lib/birthdays";
 import { invalidRecipientIds, isHiddenFrom, parseDollars } from "@/lib/split";
-import { currentYear } from "@/lib/years";
+import { currentYear, now } from "@/lib/years";
+
+const OccasionSchema = z.enum(["CHRISTMAS", "BIRTHDAY"]);
 
 export type FormState = { error?: string } | undefined;
 
@@ -130,6 +133,8 @@ export async function setPin(_prev: FormState, formData: FormData): Promise<Form
 
 const GiftSchema = z.object({
   id: z.string().optional(),
+  /** New presents only: an edited present keeps its occasion. */
+  occasion: OccasionSchema.default("CHRISTMAS"),
   year: z.coerce.number().int().min(2000).max(2100),
   description: z.string().trim().min(1, "Say what the present is").max(200),
   cost: z.string().trim().min(1, "Enter the cost"),
@@ -145,9 +150,14 @@ class WishTakenError extends Error {}
 async function peopleMap(ids: string[]) {
   const people = await prisma.person.findMany({
     where: { id: { in: ids } },
-    select: { id: true, name: true, householdId: true, retired: true },
+    select: { id: true, name: true, householdId: true, retired: true, inBirthdays: true },
   });
   return new Map(people.map((p) => [p.id, p]));
+}
+
+/** Where a present lives: the Christmas list for its year, or that person's birthday. */
+function giftPage(occasion: z.infer<typeof OccasionSchema>, year: number, recipientIds: string[]) {
+  return occasion === "BIRTHDAY" && recipientIds[0] ? `/birthdays/${recipientIds[0]}?year=${year}` : `/christmas?year=${year}`;
 }
 
 export async function saveGift(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -155,6 +165,7 @@ export async function saveGift(_prev: FormState, formData: FormData): Promise<Fo
 
   const parsed = GiftSchema.safeParse({
     id: formData.get("id") || undefined,
+    occasion: formData.get("occasion") || undefined,
     year: formData.get("year"),
     description: formData.get("description"),
     cost: formData.get("cost"),
@@ -173,11 +184,12 @@ export async function saveGift(_prev: FormState, formData: FormData): Promise<Fo
   // shared person with no household, by you — not split); an edited one keeps its buyer
   // (so an admin fixing it doesn't move it).
   let buyerId: string | null;
+  let occasion = data.occasion;
   let existingRecipients: string[] = [];
   if (data.id) {
     const existing = await prisma.gift.findUnique({
       where: { id: data.id },
-      select: { buyerId: true, enteredById: true, recipients: { select: { personId: true } } },
+      select: { buyerId: true, occasion: true, enteredById: true, recipients: { select: { personId: true } } },
     });
     if (!existing) return { error: "That present no longer exists." };
     existingRecipients = existing.recipients.map((r) => r.personId);
@@ -186,6 +198,7 @@ export async function saveGift(_prev: FormState, formData: FormData): Promise<Fo
     }
     if (!canEditGift(existing, session)) return { error: "Only the person who added this present can change it." };
     buyerId = existing.buyerId;
+    occasion = existing.occasion;
   } else {
     buyerId = session.householdId;
   }
@@ -198,6 +211,13 @@ export async function saveGift(_prev: FormState, formData: FormData): Promise<Fo
   if (recipientIds.some((id) => people.get(id)?.retired && !existingRecipients.includes(id))) {
     return { error: "Unknown recipient." };
   }
+  // A birthday present is for one person, who must be in the Birthdays section.
+  if (occasion === "BIRTHDAY") {
+    if (recipientIds.length !== 1) return { error: "A birthday present is for one person." };
+    if (!people.get(recipientIds[0])?.inBirthdays && !existingRecipients.includes(recipientIds[0])) {
+      return { error: "Unknown recipient." };
+    }
+  }
   const ownMembers = invalidRecipientIds(buyerId, recipientIds, people);
   if (ownMembers.length > 0) {
     const names = ownMembers.map((id) => people.get(id)?.name).join(", ");
@@ -207,7 +227,7 @@ export async function saveGift(_prev: FormState, formData: FormData): Promise<Fo
     return { error: "You can't add presents for yourself or your own household." };
   }
 
-  const fields = { year: data.year, buyerId, description: data.description, costCents, note: data.note ?? null };
+  const fields = { occasion, year: data.year, buyerId, description: data.description, costCents, note: data.note ?? null };
 
   if (data.id) {
     await prisma.$transaction([
@@ -236,7 +256,7 @@ export async function saveGift(_prev: FormState, formData: FormData): Promise<Fo
         if (data.wishlistItemId) {
           // Only claims an idea that's still unbought and is for one of this present's recipients.
           const claimed = await tx.wishlistItem.updateMany({
-            where: { id: data.wishlistItemId, claimedGiftId: null, personId: { in: recipientIds } },
+            where: { id: data.wishlistItemId, occasion, claimedGiftId: null, personId: { in: recipientIds } },
             data: { claimedGiftId: gift.id },
           });
           if (claimed.count === 0) throw new WishTakenError();
@@ -250,9 +270,8 @@ export async function saveGift(_prev: FormState, formData: FormData): Promise<Fo
     }
   }
 
-  revalidatePath("/");
-  revalidatePath("/wishlist");
-  redirect(`/?year=${data.year}`);
+  revalidatePath("/", "layout");
+  redirect(giftPage(occasion, data.year, recipientIds));
 }
 
 export async function deleteGift(formData: FormData) {
@@ -260,21 +279,21 @@ export async function deleteGift(formData: FormData) {
   const id = z.string().min(1).parse(formData.get("id"));
   const gift = await prisma.gift.findUnique({
     where: { id },
-    select: { year: true, enteredById: true, recipients: { select: { personId: true } } },
+    select: { year: true, occasion: true, enteredById: true, recipients: { select: { personId: true } } },
   });
   if (gift) {
     const recipientIds = gift.recipients.map((r) => r.personId);
     const hidden = isHiddenFrom(recipientIds, session, await peopleMap(recipientIds));
     if (!hidden && canEditGift(gift, session)) await prisma.gift.delete({ where: { id } });
   }
-  revalidatePath("/");
-  revalidatePath("/wishlist");
-  redirect(`/?year=${gift?.year ?? ""}`);
+  revalidatePath("/", "layout");
+  redirect(gift ? giftPage(gift.occasion, gift.year, gift.recipients.map((r) => r.personId)) : "/");
 }
 
 // ---------- Wishlist ----------
 
 const WishSchema = z.object({
+  occasion: OccasionSchema.default("CHRISTMAS"),
   personId: z.string().min(1, "Choose who it's for"),
   text: z.string().trim().max(200, "Keep the idea under 200 characters").optional(),
   url: z.string().trim().max(1000, "That link is too long").optional(),
@@ -283,12 +302,13 @@ const WishSchema = z.object({
 export async function addWish(_prev: FormState, formData: FormData): Promise<FormState> {
   const session = await requireActionSession();
   const parsed = WishSchema.safeParse({
+    occasion: formData.get("occasion") || undefined,
     personId: formData.get("personId"),
     text: formData.get("text") || undefined,
     url: formData.get("url") || undefined,
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
-  const { personId, text } = parsed.data;
+  const { occasion, personId, text } = parsed.data;
   if (!text && !parsed.data.url) return { error: "Describe the idea or paste a link (or both)." };
 
   let url: string | null = null;
@@ -299,11 +319,18 @@ export async function addWish(_prev: FormState, formData: FormData): Promise<For
     if (!url) return { error: "That link doesn't look right — paste the full web address." };
   }
 
-  const person = await prisma.person.findUnique({ where: { id: personId }, select: { retired: true } });
-  if (!person || person.retired) return { error: "Choose who it's for from the list." };
+  const person = await prisma.person.findUnique({
+    where: { id: personId },
+    select: { retired: true, inBirthdays: true },
+  });
+  if (!person || person.retired || (occasion === "BIRTHDAY" && !person.inBirthdays)) {
+    return { error: "Choose who it's for from the list." };
+  }
 
-  await prisma.wishlistItem.create({ data: { personId, text: text || null, url, addedById: session.personId } });
-  revalidatePath("/wishlist");
+  await prisma.wishlistItem.create({
+    data: { occasion, personId, text: text || null, url, addedById: session.personId },
+  });
+  revalidatePath(occasion === "BIRTHDAY" ? "/birthdays/wishlist" : "/wishlist");
   return undefined;
 }
 
@@ -312,16 +339,26 @@ export async function deleteWish(formData: FormData) {
   const id = z.string().min(1).parse(formData.get("id"));
   const item = await prisma.wishlistItem.findUnique({
     where: { id },
-    select: { personId: true, addedById: true, claimedGift: { select: { year: true } } },
+    select: {
+      personId: true,
+      occasion: true,
+      addedById: true,
+      claimedGift: { select: { year: true } },
+      person: { select: { birthdayMonth: true, birthdayDay: true } },
+    },
   });
   if (item) {
     const wish = { ...item, claimedYear: item.claimedGift?.year ?? null };
+    const isOver =
+      item.occasion === "BIRTHDAY"
+        ? (year: number) => birthdayPassed(item.person, year, now())
+        : christmasOver(currentYear());
     // The present bought from a claimed idea is left alone.
-    if (isWishVisible(wish, session, currentYear()) && canDeleteWish(wish, session)) {
+    if (isWishVisible(wish, session, isOver) && canDeleteWish(wish, session)) {
       await prisma.wishlistItem.delete({ where: { id } });
     }
   }
-  revalidatePath("/wishlist");
+  revalidatePath(item?.occasion === "BIRTHDAY" ? "/birthdays/wishlist" : "/wishlist");
 }
 
 // ---------- Settle up ----------
@@ -358,6 +395,38 @@ export async function setSettled(input: z.infer<typeof SettleSchema>): Promise<F
   } else {
     await prisma.settlement.deleteMany({ where: { year, fromHouseholdId: fromId, toHouseholdId: toId } });
   }
-  revalidatePath("/");
+  revalidatePath("/christmas");
+  return undefined;
+}
+
+const BirthdaySettleSchema = SettleSchema.extend({ personId: z.string().min(1) });
+
+/** The same as setSettled, for one person's birthday in one year. */
+export async function setBirthdaySettled(input: z.infer<typeof BirthdaySettleSchema>): Promise<FormState> {
+  const session = await requireActionSession();
+  const parsed = BirthdaySettleSchema.safeParse(input);
+  if (!parsed.success) return { error: "Invalid request." };
+  const { year, personId, fromId, toId, settled } = parsed.data;
+
+  if (session.householdId !== toId && !session.isAdmin) {
+    return { error: "Only the household being paid can tick this off." };
+  }
+  const transfer = (await loadBirthdayTransfers(personId, year)).find((t) => t.fromId === fromId && t.toId === toId);
+  if (!transfer) return { error: "That payment has changed — refresh the page." };
+
+  const key = {
+    year_personId_fromHouseholdId_toHouseholdId: { year, personId, fromHouseholdId: fromId, toHouseholdId: toId },
+  };
+  if (settled) {
+    const fields = { amountCents: transfer.amountCents, settledById: session.personId, settledAt: new Date() };
+    await prisma.birthdaySettlement.upsert({
+      where: key,
+      update: fields,
+      create: { year, personId, fromHouseholdId: fromId, toHouseholdId: toId, ...fields },
+    });
+  } else {
+    await prisma.birthdaySettlement.deleteMany({ where: { year, personId, fromHouseholdId: fromId, toHouseholdId: toId } });
+  }
+  revalidatePath("/birthdays", "layout");
   return undefined;
 }

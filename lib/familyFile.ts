@@ -4,6 +4,16 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 
+/** "MM-DD" for a real calendar date (29 February allowed). */
+function isMonthDay(value: string): boolean {
+  const m = /^(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return false;
+  const month = Number(m[1]);
+  const day = Number(m[2]);
+  // 2024 is a leap year, so 02-29 passes.
+  return month >= 1 && month <= 12 && day >= 1 && day <= new Date(2024, month, 0).getDate();
+}
+
 export const FamilySchema = z.object({
   households: z
     .array(
@@ -23,6 +33,15 @@ export const FamilySchema = z.object({
   sharedLogins: z.array(z.string().min(1)).default([]),
   /** Adults who can edit or delete any present they can see. */
   admins: z.array(z.string().min(1)).default([]),
+  /** Birthdays as "MM-DD" by name (no year, so no ages). People without one show as "not set yet". */
+  birthdays: z
+    .record(
+      z.string().min(1),
+      z.string().refine(isMonthDay, 'Birthdays must be "MM-DD", e.g. "01-15"'),
+    )
+    .default({}),
+  /** Left out of the Birthdays section altogether (e.g. a shared recipient who is a couple or a group). */
+  noBirthdays: z.array(z.string().min(1)).default([]),
   /** Shown on the Guide page. */
   spendingLimits: z.array(z.object({ who: z.string().min(1), amount: z.number().positive() })).default([]),
 });

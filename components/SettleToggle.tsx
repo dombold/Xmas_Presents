@@ -1,12 +1,21 @@
 "use client";
 
 import { useOptimistic, useState, useTransition } from "react";
-import { setSettled } from "@/app/actions";
+import { setBirthdaySettled, setSettled } from "@/app/actions";
 
-type Props = { year: number; fromId: string; toId: string; settled: boolean; canTick: boolean; payee: string };
+type Props = {
+  year: number;
+  fromId: string;
+  toId: string;
+  settled: boolean;
+  canTick: boolean;
+  payee: string;
+  /** A birthday payment: whose birthday it is. Omitted for Christmas. */
+  birthdayPersonId?: string;
+};
 
 /** The payee ticks a payment once it has arrived; everyone else just sees its status. */
-export default function SettleToggle({ year, fromId, toId, settled, canTick, payee }: Props) {
+export default function SettleToggle({ year, fromId, toId, settled, canTick, payee, birthdayPersonId }: Props) {
   const [optimistic, setOptimistic] = useOptimistic(settled);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +39,10 @@ export default function SettleToggle({ year, fromId, toId, settled, canTick, pay
             setError(null);
             startTransition(async () => {
               setOptimistic(next);
-              const res = await setSettled({ year, fromId, toId, settled: next });
+              const input = { year, fromId, toId, settled: next };
+              const res = birthdayPersonId
+                ? await setBirthdaySettled({ ...input, personId: birthdayPersonId })
+                : await setSettled(input);
               if (res?.error) setError(res.error);
             });
           }}

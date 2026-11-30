@@ -18,6 +18,21 @@ async function main() {
   const unknownLogins = family.sharedLogins.filter((n) => !family.shared.includes(n));
   if (unknownLogins.length > 0) throw new Error(`"sharedLogins" must be listed in "shared": ${unknownLogins.join(", ")}`);
   const sharedLogins = new Set(family.sharedLogins);
+  const everyone = new Set([
+    ...family.households.flatMap((h) => [...h.adults, ...h.kids]),
+    ...family.shared,
+    ...family.pastShared,
+  ]);
+  const unknownBirthdays = [...Object.keys(family.birthdays), ...family.noBirthdays].filter((n) => !everyone.has(n));
+  if (unknownBirthdays.length > 0) {
+    throw new Error(`"birthdays" / "noBirthdays" name people who aren't in the family: ${unknownBirthdays.join(", ")}`);
+  }
+  const noBirthdays = new Set(family.noBirthdays);
+  /** Birthday fields for one person. A birthday taken out of the file goes back to "not set". */
+  const birthday = (name: string, retired: boolean) => {
+    const [month, day] = family.birthdays[name]?.split("-").map(Number) ?? [null, null];
+    return { inBirthdays: !retired && !noBirthdays.has(name), birthdayMonth: month, birthdayDay: day };
+  };
 
   let order = 0;
   for (const [hi, h] of family.households.entries()) {
@@ -33,7 +48,14 @@ async function main() {
     ];
     for (const m of members) {
       // PINs are never touched by the seed.
-      const fields = { householdId: household.id, canLogin: m.canLogin, isAdmin: m.isAdmin, retired: false, sortOrder: order };
+      const fields = {
+        householdId: household.id,
+        canLogin: m.canLogin,
+        isAdmin: m.isAdmin,
+        retired: false,
+        sortOrder: order,
+        ...birthday(m.name, false),
+      };
       await prisma.person.upsert({ where: { name: m.name }, update: fields, create: { name: m.name, ...fields } });
       order++;
     }
@@ -43,7 +65,14 @@ async function main() {
     ...family.pastShared.map((name) => ({ name, retired: true })),
   ];
   for (const { name, retired } of shared) {
-    const fields = { householdId: null, canLogin: sharedLogins.has(name), isAdmin: false, retired, sortOrder: order };
+    const fields = {
+      householdId: null,
+      canLogin: sharedLogins.has(name),
+      isAdmin: false,
+      retired,
+      sortOrder: order,
+      ...birthday(name, retired),
+    };
     await prisma.person.upsert({ where: { name }, update: fields, create: { name, ...fields } });
     order++;
   }

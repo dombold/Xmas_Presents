@@ -10,7 +10,7 @@ import { formatMoney, isHiddenFrom, settleUp, summarise } from "@/lib/split";
 import { canEditGift } from "@/lib/permissions";
 import { currentYear, parseYear } from "@/lib/years";
 
-export default function Home({ searchParams }: PageProps<"/">) {
+export default function ChristmasPage({ searchParams }: PageProps<"/christmas">) {
   return (
     <>
       <section className="relative overflow-hidden bg-accent text-white">
@@ -30,7 +30,7 @@ export default function Home({ searchParams }: PageProps<"/">) {
   );
 }
 
-async function Tracker({ searchParams }: { searchParams: PageProps<"/">["searchParams"] }) {
+async function Tracker({ searchParams }: { searchParams: PageProps<"/christmas">["searchParams"] }) {
   const session = await requireSession();
   const year = parseYear((await searchParams).year);
   const [{ households, people }, gifts, years, settlements] = await Promise.all([
@@ -91,7 +91,7 @@ async function Tracker({ searchParams }: { searchParams: PageProps<"/">["searchP
     <div className="mx-auto max-w-5xl space-y-12 px-4 py-10">
       {/* Year + actions */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <YearSelect years={years} year={year} />
+        <YearSelect years={years} year={year} basePath="/christmas" />
         <div className="flex flex-wrap gap-3">
           <Link href="/wishlist" className="btn-primary">
             + Add to Wishlist

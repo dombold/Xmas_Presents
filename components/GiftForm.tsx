@@ -44,6 +44,10 @@ type Props = {
   wishes?: WishOption[];
   /** Preselect this idea (from "I've bought this" on the wishlist). */
   initialWishId?: string;
+  /** A birthday present: for this one person (no recipient choice), counted towards `year`'s birthday. */
+  birthdayFor?: { id: string; name: string };
+  /** Where Cancel goes. */
+  cancelHref: string;
 };
 
 export default function GiftForm({
@@ -57,12 +61,15 @@ export default function GiftForm({
   gift,
   wishes = [],
   initialWishId,
+  birthdayFor,
+  cancelHref,
 }: Props) {
   const initialWish = wishes.find((w) => w.id === initialWishId);
   const [state, action, pending] = useActionState(saveGift, undefined);
-  const [recipientIds, setRecipientIds] = useState<string[]>(
+  const [chosenIds, setRecipientIds] = useState<string[]>(
     gift?.recipientIds ?? (initialWish ? [initialWish.personId] : []),
   );
+  const recipientIds = birthdayFor ? [birthdayFor.id] : chosenIds;
   const [cost, setCost] = useState(gift ? (gift.costCents / 100).toFixed(2) : "");
   // All fields are controlled so they survive React's form reset when the server returns an error.
   const [description, setDescription] = useState(
@@ -119,6 +126,12 @@ export default function GiftForm({
     >
       {gift && <input type="hidden" name="id" value={gift.id} />}
       <input type="hidden" name="year" value={year} />
+      {birthdayFor && (
+        <>
+          <input type="hidden" name="occasion" value="BIRTHDAY" />
+          <input type="hidden" name="recipientIds" value={birthdayFor.id} />
+        </>
+      )}
       {chosenWish && <input type="hidden" name="wishlistItemId" value={chosenWish.id} />}
 
       <p>
@@ -126,50 +139,56 @@ export default function GiftForm({
         {notSplit && <span className="text-muted"> (not shared)</span>}
       </p>
 
-      <fieldset>
-        <legend className="font-semibold">Who is it for?</legend>
-        <p className="mt-1 text-sm text-muted">
-          Tick more than one for a joint present{notSplit ? "" : " — the cost is split between them"}.{" "}
-          {viewerHouseholdId ? "You and your own household are" : "You are"} greyed out — presents for{" "}
-          {viewerHouseholdId ? "them" : "you"} are kept hidden from you.
+      {birthdayFor ? (
+        <p>
+          <span className="font-semibold">For:</span> {birthdayFor.name}&apos;s birthday {year}
         </p>
-        <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {groups.map((g) => {
-            const own = g.id === buyerId || g.id === viewerHouseholdId;
-            return (
-              <div key={g.id} className={`card p-4 ${own ? "opacity-50" : ""}`}>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
-                  {g.label}
-                  {g.id === viewerHouseholdId ? " (your household)" : g.id === buyerId ? " (bought by them)" : ""}
-                </p>
-                <ul className="space-y-1.5">
-                  {g.members.map((p) => {
-                    const disabled = own || p.id === viewerPersonId;
-                    return (
-                      <li key={p.id} className={!own && disabled ? "opacity-50" : ""}>
-                        <label
-                          className={`flex items-center gap-2 ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}
-                        >
-                          <input
-                            type="checkbox"
-                            name="recipientIds"
-                            value={p.id}
-                            checked={recipientIds.includes(p.id)}
-                            onChange={() => toggle(p.id)}
-                            disabled={disabled}
-                            className="size-4 accent-[var(--primary)]"
-                          />
-                          {p.name}
-                        </label>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            );
-          })}
-        </div>
-      </fieldset>
+      ) : (
+        <fieldset>
+          <legend className="font-semibold">Who is it for?</legend>
+          <p className="mt-1 text-sm text-muted">
+            Tick more than one for a joint present{notSplit ? "" : " — the cost is split between them"}.{" "}
+            {viewerHouseholdId ? "You and your own household are" : "You are"} greyed out — presents for{" "}
+            {viewerHouseholdId ? "them" : "you"} are kept hidden from you.
+          </p>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {groups.map((g) => {
+              const own = g.id === buyerId || g.id === viewerHouseholdId;
+              return (
+                <div key={g.id} className={`card p-4 ${own ? "opacity-50" : ""}`}>
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
+                    {g.label}
+                    {g.id === viewerHouseholdId ? " (your household)" : g.id === buyerId ? " (bought by them)" : ""}
+                  </p>
+                  <ul className="space-y-1.5">
+                    {g.members.map((p) => {
+                      const disabled = own || p.id === viewerPersonId;
+                      return (
+                        <li key={p.id} className={!own && disabled ? "opacity-50" : ""}>
+                          <label
+                            className={`flex items-center gap-2 ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}
+                          >
+                            <input
+                              type="checkbox"
+                              name="recipientIds"
+                              value={p.id}
+                              checked={recipientIds.includes(p.id)}
+                              onChange={() => toggle(p.id)}
+                              disabled={disabled}
+                              className="size-4 accent-[var(--primary)]"
+                            />
+                            {p.name}
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+        </fieldset>
+      )}
 
       {!gift && availableWishes.length > 0 && (
         <div>
@@ -282,7 +301,7 @@ export default function GiftForm({
         <button type="submit" disabled={pending} className="btn-primary">
           {pending ? "Saving…" : gift ? "Save changes" : "Add present"}
         </button>
-        <Link href={`/?year=${year}`} className="btn-secondary">
+        <Link href={cancelHref} className="btn-secondary">
           Cancel
         </Link>
       </div>

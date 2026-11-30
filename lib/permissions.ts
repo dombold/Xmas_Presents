@@ -15,10 +15,16 @@ export type WishRef = {
 };
 
 /** Bought ideas vanish for everyone except the person they're for (so it stays a surprise),
- *  and drop off their list too once that Christmas has passed. */
-export function isWishVisible(wish: WishRef, viewer: Viewer, thisYear: number): boolean {
+ *  and drop off their list too once that occasion has passed. `isOver(year)` says whether the
+ *  occasion in that year is over: that Christmas (`christmasOver`), or their birthday. */
+export function isWishVisible(wish: WishRef, viewer: Viewer, isOver: (year: number) => boolean): boolean {
   if (wish.claimedYear === null) return true;
-  return wish.personId === viewer.personId && wish.claimedYear >= thisYear;
+  return wish.personId === viewer.personId && !isOver(wish.claimedYear);
+}
+
+/** For isWishVisible on Christmas ideas: a Christmas is "over" once its year has ended. */
+export function christmasOver(thisYear: number) {
+  return (year: number) => year < thisYear;
 }
 
 /** Whoever added an idea, the person it's for, or an admin can delete it. */

@@ -33,7 +33,7 @@ async function NewPresent({ searchParams }: { searchParams: PageProps<"/presents
   // Ideas only for people you can buy for (not yourself or your own household).
   const peopleById = new Map(people.map((p) => [p.id, p]));
   const buyable = current.filter((p) => !isHiddenFrom([p.id], session, peopleById)).map((p) => p.id);
-  const wishes = await loadClaimableWishes(buyable);
+  const wishes = await loadClaimableWishes(buyable, "CHRISTMAS");
   return (
     <GiftForm
       households={households}
@@ -43,6 +43,7 @@ async function NewPresent({ searchParams }: { searchParams: PageProps<"/presents
       buyerName={households.find((h) => h.id === session.householdId)?.name ?? session.name}
       viewerHouseholdId={session.householdId}
       viewerPersonId={session.personId}
+      cancelHref={`/christmas?year=${year}`}
       wishes={wishes}
       initialWishId={wish}
     />

@@ -9,3 +9,8 @@ export function parseYear(value: string | string[] | undefined): number {
   const n = Number(raw);
   return Number.isInteger(n) && n >= 2000 && n <= 2100 ? n : currentYear();
 }
+
+/** The current time, for date logic (kept out of component bodies for the same reason). */
+export function now() {
+  return new Date();
+}

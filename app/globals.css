@@ -10,6 +10,7 @@
   --primary-foreground: #ffffff;
   --accent: #1f6b45; /* pine green */
   --gold: #c99a2e;
+  --banner: #1f6b45;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -23,6 +24,36 @@
     --primary-foreground: #ffffff;
     --accent: #4fae7d;
     --gold: #e2b94f;
+    --banner: #4fae7d;
+  }
+}
+
+/* Birthdays: navy and gold. Overrides the tokens for everything inside .theme-birthday. */
+.theme-birthday {
+  --background: #f6f7fb;
+  --foreground: #16203a;
+  --surface: #ffffff;
+  --muted: #535d78;
+  --border: #dcdfea;
+  --primary: #2448a8; /* royal blue */
+  --primary-foreground: #ffffff;
+  --accent: #1b2d5c; /* navy: "is owed", settled ticks */
+  --banner: #1b2d5c; /* the banner and badges behind white text */
+  --gold: #d4a72c;
+}
+
+@media (prefers-color-scheme: dark) {
+  .theme-birthday {
+    --background: #0b1020;
+    --foreground: #eef1f8;
+    --surface: #141b32;
+    --muted: #a5aec6;
+    --border: #283253;
+    --primary: #7d9bf0;
+    --primary-foreground: #0b1020;
+    --accent: #e6c04f;
+    --banner: #1f3470;
+    --gold: #e6c04f;
   }
 }
 
@@ -35,6 +66,7 @@
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-accent: var(--accent);
+  --color-banner: var(--banner);
   --color-gold: var(--gold);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
@@ -132,8 +164,22 @@ body {
   0%, 100% { opacity: 0; }
   50% { opacity: 1; }
 }
+/* Birthday banner sparkles */
+.sparkle {
+  position: absolute;
+  color: var(--gold);
+  opacity: 0;
+  animation-name: sparkle-twinkle;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  will-change: transform, opacity;
+}
+@keyframes sparkle-twinkle {
+  0%, 100% { transform: scale(0.4) rotate(0deg); opacity: 0; }
+  50% { transform: scale(1) rotate(45deg); opacity: 0.9; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .snowfall { display: none; }
+  .snowfall, .sparkles { display: none; }
   .countdown-tick, .countdown-merry { animation: none; }
   .santa-fly, .santa-bob, .santa-leg, .santa-nose, .santa-sparkle { animation: none; }
 }
@@ -141,4 +187,11 @@ body {
 :focus-visible {
   outline: 2px solid var(--gold);
   outline-offset: 2px;
+}
+/* Gold is too pale for a focus ring on the birthday pages' white cards; the banner keeps gold. */
+.theme-birthday :focus-visible {
+  outline-color: var(--primary);
+}
+.theme-birthday .bg-banner :focus-visible {
+  outline-color: var(--gold);
 }

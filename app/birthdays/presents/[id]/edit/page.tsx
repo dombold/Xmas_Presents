@@ -11,12 +11,12 @@ import { loadFamily } from "@/lib/queries";
 import { canEditGift } from "@/lib/permissions";
 import { isHiddenFrom } from "@/lib/split";
 
-export const metadata: Metadata = { title: "Edit present" };
+export const metadata: Metadata = { title: "Edit birthday present" };
 
-export default function EditPresentPage({ params }: PageProps<"/presents/[id]/edit">) {
+export default function EditBirthdayPresentPage({ params }: PageProps<"/birthdays/presents/[id]/edit">) {
   return (
     <div className="mx-auto max-w-3xl px-4 py-12">
-      <PageHeading title="Edit present" />
+      <PageHeading title="Edit birthday present" />
       <Suspense fallback={<p className="text-muted">Loading…</p>}>
         <EditPresent params={params} />
       </Suspense>
@@ -24,7 +24,7 @@ export default function EditPresentPage({ params }: PageProps<"/presents/[id]/ed
   );
 }
 
-async function EditPresent({ params }: { params: PageProps<"/presents/[id]/edit">["params"] }) {
+async function EditPresent({ params }: { params: PageProps<"/birthdays/presents/[id]/edit">["params"] }) {
   const session = await requireSession();
   const { id } = await params;
   const [gift, { households, people }] = await Promise.all([
@@ -32,6 +32,7 @@ async function EditPresent({ params }: { params: PageProps<"/presents/[id]/edit"
       where: { id },
       select: {
         id: true,
+        occasion: true,
         year: true,
         buyerId: true,
         description: true,
@@ -44,22 +45,22 @@ async function EditPresent({ params }: { params: PageProps<"/presents/[id]/edit"
     }),
     loadFamily(),
   ]);
-  if (!gift) notFound();
+  if (!gift || gift.occasion !== "BIRTHDAY") notFound();
   const recipientIds = gift.recipients.map((r) => r.personId);
+  const person = people.find((p) => p.id === recipientIds[0]);
+  if (!person) notFound();
 
   // Presents for you or your own household don't exist as far as you're concerned — admins included.
   if (isHiddenFrom(recipientIds, session, new Map(people.map((p) => [p.id, p])))) notFound();
 
-  const back = (
-    <Link href={`/?year=${gift.year}`} className="btn-secondary mt-6">
-      Back to presents
-    </Link>
-  );
+  const backHref = `/birthdays/${person.id}?year=${gift.year}`;
   if (!canEditGift(gift, session)) {
     return (
       <div>
         <p>{gift.enteredBy ? `Only ${gift.enteredBy.name} can edit this present.` : "This present can't be edited."}</p>
-        {back}
+        <Link href={backHref} className="btn-secondary mt-6">
+          Back to the birthday
+        </Link>
       </div>
     );
   }
@@ -74,12 +75,14 @@ async function EditPresent({ params }: { params: PageProps<"/presents/[id]/edit"
       )}
       <GiftForm
         households={households}
-        people={people.filter((p) => !p.retired || recipientIds.includes(p.id))}
+        people={people}
         year={gift.year}
         buyerId={gift.buyerId}
         buyerName={households.find((h) => h.id === gift.buyerId)?.name ?? gift.enteredBy?.name ?? "Unknown"}
         viewerHouseholdId={session.householdId}
         viewerPersonId={session.personId}
+        cancelHref={backHref}
+        birthdayFor={{ id: person.id, name: person.name }}
         gift={{
           id: gift.id,
           description: gift.description,

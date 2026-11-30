@@ -55,5 +55,11 @@
       "who": "Each of the kids",
       "amount": 50
     }
-  ]
+  ],
+  "birthdays": {
+    "Alex": "03-14",
+    "Jo": "07-02",
+    "Kid One": "11-20"
+  },
+  "noBirthdays": ["Grandpa"]
 }

@@ -3,7 +3,13 @@
 import { startTransition, useActionState, useState } from "react";
 import { addWish } from "@/app/actions";
 
-export default function WishlistForm({ personId }: { personId: string }) {
+export default function WishlistForm({
+  personId,
+  occasion = "CHRISTMAS",
+}: {
+  personId: string;
+  occasion?: "CHRISTMAS" | "BIRTHDAY";
+}) {
   const [text, setText] = useState("");
   const [url, setUrl] = useState("");
   const [state, action, pending] = useActionState(async (prev: Awaited<ReturnType<typeof addWish>>, data: FormData) => {
@@ -27,6 +33,7 @@ export default function WishlistForm({ personId }: { personId: string }) {
       className="mt-3 space-y-4"
     >
       <input type="hidden" name="personId" value={personId} />
+      <input type="hidden" name="occasion" value={occasion} />
       <p className="text-sm text-muted">Describe it, paste a link to the product, or both.</p>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>

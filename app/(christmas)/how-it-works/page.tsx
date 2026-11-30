@@ -14,6 +14,7 @@ const sections = [
   { id: "sharing", icon: "🤝", title: "Who pays for whom" },
   { id: "settling", icon: "⚖️", title: "Balances and settling up" },
   { id: "surprise", icon: "🤫", title: "Keeping it a surprise" },
+  { id: "birthdays", icon: "🎂", title: "Birthdays" },
   { id: "install", icon: "📲", title: "Add it to your phone" },
 ];
 
@@ -136,17 +137,41 @@ export default function HowItWorksPage() {
           </ul>
         </section>
 
+        <section id="birthdays" className="card scroll-mt-6 p-6">
+          <Heading id="birthdays" />
+          <ul className="mt-2 list-disc space-y-2 pl-5">
+            <li>
+              The Birthdays section works like Christmas: add what you&apos;ve bought and the cost is shared the same
+              way — by every household except the birthday person&apos;s own, or by every household for someone with no
+              household.
+            </li>
+            <li>
+              Each birthday is settled up on its own. Open someone&apos;s birthday to see its presents, balances and
+              who pays whom, and tick payments off as they arrive.
+            </li>
+            <li>
+              A present counts towards the person&apos;s next birthday. Use the year picker on their birthday page to
+              look back at earlier years.
+            </li>
+            <li>
+              There&apos;s a separate Birthday Wishlist. A bought idea disappears for everyone except the birthday
+              person, who still sees it until their birthday has passed.
+            </li>
+            <li>Your own birthday, and your household&apos;s, stay hidden from you — presents and costs.</li>
+          </ul>
+        </section>
+
         <section id="install" className="card scroll-mt-6 p-6">
           <Heading id="install" />
           <p className="mt-2">
-            Add Xmas Presents to your home screen and it works like a regular app: full screen, no browser bar, and one
+            Add Family Presents to your home screen and it works like a regular app: full screen, no browser bar, and one
             tap to open.
           </p>
           <div className="mt-4 space-y-3">
             <div className="rounded-lg bg-background p-4">
               <p className="mb-1 font-semibold">Android (Chrome)</p>
               <ol className="list-inside list-decimal space-y-1 text-muted">
-                <li>Open Xmas Presents in Chrome.</li>
+                <li>Open Family Presents in Chrome.</li>
                 <li>
                   Tap the <strong className="text-foreground">⋮</strong> menu in the top-right corner.
                 </li>
@@ -162,7 +187,7 @@ export default function HowItWorksPage() {
             <div className="rounded-lg bg-background p-4">
               <p className="mb-1 font-semibold">iPhone / iPad (Safari)</p>
               <ol className="list-inside list-decimal space-y-1 text-muted">
-                <li>Open Xmas Presents in Safari.</li>
+                <li>Open Family Presents in Safari.</li>
                 <li>
                   Tap the <strong className="text-foreground">Share</strong> button (the box with an arrow pointing up)
                   at the bottom of the screen.

@@ -1,6 +1,7 @@
 # Xmas Presents
 
-Track the family's Christmas presents and share the costs fairly between households.
+Track the family's Christmas and birthday presents and share the costs fairly between households.
+The home page (`/`) chooses between **Christmas** (`/christmas`) and **Birthdays** (`/birthdays`).
 
 - A present for someone in a household is shared by all the **other** households.
 - A present for someone outside the households (e.g. grandparents) is shared by **every** household.
@@ -21,6 +22,13 @@ npm run dev
 
 `data/family.json` is kept out of git so the family's names aren't committed. To add a new
 partner or child, edit it and re-run `npm run db:seed` (it adds and updates people and never deletes them).
+
+## Birthdays
+
+Birthdays use the same cost-split rules, but each person's birthday in a year is balanced and settled
+up on its own. Set dates in `data/family.json` as `"birthdays": { "Name": "MM-DD" }` (no year), and
+list anyone who shouldn't be in the Birthdays section in `"noBirthdays"`. Then re-run `npm run db:seed`.
+Birthday presents and wishlist ideas are kept separate from Christmas ones (`occasion` on `Gift` and `WishlistItem`).
 
 ## PINs and admins
 
