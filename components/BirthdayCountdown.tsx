@@ -5,13 +5,14 @@ import { birthdayCountdown, formatBirthdayDate, joinNames, upcomingBirthdays } f
 
 export type CountdownPerson = { name: string; birthdayMonth: number | null; birthdayDay: number | null };
 
-// A once-a-second clock in the viewer's own time zone (same approach as ChristmasCountdown).
+// A clock in the viewer's own time zone (same approach as ChristmasCountdown).
 function subscribe(onTick: () => void) {
   const id = setInterval(onTick, 1000);
   return () => clearInterval(id);
 }
-const getSecond = () => Math.floor(Date.now() / 1000);
-const getServerSecond = () => null;
+// Checked every second, but the snapshot only changes (and re-renders) when the minute does.
+const getMinute = () => Math.floor(Date.now() / 60_000);
+const getServerMinute = () => null;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -70,11 +71,10 @@ function Countdown({ group, now, lead, compact }: { group: Group | null; now: Da
       <p className="sr-only">
         {state ? `${state.days} days until ${names}'s birthday` : "Counting down to the next birthday"}
       </p>
-      <div aria-hidden className="mt-3 grid grid-cols-4 gap-2 sm:gap-3">
+      <div aria-hidden className="mt-3 grid grid-cols-3 gap-2 sm:gap-3">
         <Tile compact={compact} value={state ? String(state.days) : "–"} label={state?.days === 1 ? "Day" : "Days"} />
         <Tile compact={compact} value={state ? pad(state.hours) : "––"} label="Hours" />
-        <Tile compact={compact} value={state ? pad(state.minutes) : "––"} label="Mins" />
-        <Tile compact={compact} value={state ? pad(state.seconds) : "––"} label="Secs" animate={state !== null} />
+        <Tile compact={compact} value={state ? pad(state.minutes) : "––"} label="Mins" animate={state !== null} />
       </div>
     </div>
   );
@@ -85,8 +85,8 @@ function Countdown({ group, now, lead, compact }: { group: Group | null; now: Da
  * countdown. `initialCount` (worked out on the server) reserves room before the clock starts.
  */
 export default function BirthdayCountdown({ people, initialCount }: { people: CountdownPerson[]; initialCount: number }) {
-  const second = useSyncExternalStore(subscribe, getSecond, getServerSecond);
-  const now = second === null ? null : new Date(second * 1000);
+  const minute = useSyncExternalStore(subscribe, getMinute, getServerMinute);
+  const now = minute === null ? null : new Date(minute * 60_000);
   const groups: (Group | null)[] = now ? upcomingBirthdays(people, now) : Array(Math.max(1, initialCount)).fill(null);
 
   if (now && groups.length === 0) {
@@ -102,7 +102,7 @@ export default function BirthdayCountdown({ people, initialCount }: { people: Co
   return (
     <div className="mt-6">
       <p className="text-sm font-semibold uppercase tracking-[0.15em] text-white/80">
-        Next up: {groups.length} birthdays close together
+        Next up:
       </p>
       <ul className="mt-3 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {groups.map((g, i) => (
