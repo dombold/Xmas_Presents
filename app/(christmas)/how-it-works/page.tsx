@@ -133,6 +133,7 @@ export default function HowItWorksPage() {
             </li>
             <li>Presents bought for you or anyone in your household are hidden from you — you&apos;ll just see a tick.</li>
             <li>Only the person who added a present (or the site admin) can change or delete it.</li>
+            <li>The site admin can also add a present for someone else; it shows as if they added it themselves.</li>
             <li>Forgotten your PIN? Ask the site admin to reset it.</li>
           </ul>
         </section>

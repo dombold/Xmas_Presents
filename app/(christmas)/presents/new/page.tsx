@@ -4,6 +4,7 @@ import GiftForm from "@/components/GiftForm";
 import PageHeading from "@/components/PageHeading";
 import { requireSession } from "@/lib/session";
 import { loadClaimableWishes, loadFamily } from "@/lib/queries";
+import { canBeBuyer } from "@/lib/permissions";
 import { isHiddenFrom } from "@/lib/split";
 import { parseYear } from "@/lib/years";
 
@@ -41,6 +42,11 @@ async function NewPresent({ searchParams }: { searchParams: PageProps<"/presents
       year={year}
       buyerId={session.householdId}
       buyerName={households.find((h) => h.id === session.householdId)?.name ?? session.name}
+      buyers={
+        session.isAdmin
+          ? current.filter(canBeBuyer).map(({ id, name, householdId }) => ({ id, name, householdId }))
+          : undefined
+      }
       viewerHouseholdId={session.householdId}
       viewerPersonId={session.personId}
       cancelHref={`/christmas?year=${year}`}

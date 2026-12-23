@@ -9,7 +9,7 @@ import { getSession, setSessionCookie, type Session } from "@/lib/session";
 import { SESSION_COOKIE, familyPinMatches } from "@/lib/sessionToken";
 import { PIN_PATTERN, hashPin, verifyPin } from "@/lib/pinHash";
 import { allowAttempt, clearFailures, recordFailure } from "@/lib/rateLimit";
-import { canDeleteWish, canEditGift, christmasOver, isWishVisible, safeUrl } from "@/lib/permissions";
+import { canAddGiftFor, canBeBuyer, canDeleteWish, canEditGift, christmasOver, isWishVisible, safeUrl } from "@/lib/permissions";
 import { loadBirthdayTransfers, loadTransfers } from "@/lib/queries";
 import { birthdayPassed } from "@/lib/birthdays";
 import { fetchPreviewImage } from "@/lib/linkPreview";
@@ -141,6 +141,8 @@ const GiftSchema = z.object({
   cost: z.string().trim().min(1, "Enter the cost"),
   note: z.string().trim().max(500).optional(),
   recipientIds: z.array(z.string().min(1)).min(1, "Choose who it's for").max(20),
+  /** New presents only: who bought it, when an admin adds it on someone else's behalf. */
+  buyerPersonId: z.string().min(1).optional(),
   /** New presents only: the wishlist idea it was bought from. */
   wishlistItemId: z.string().min(1).optional(),
 });
@@ -172,6 +174,7 @@ export async function saveGift(_prev: FormState, formData: FormData): Promise<Fo
     cost: formData.get("cost"),
     note: formData.get("note") || undefined,
     recipientIds: formData.getAll("recipientIds"),
+    buyerPersonId: formData.get("buyerPersonId") || undefined,
     wishlistItemId: formData.get("wishlistItemId") || undefined,
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
@@ -181,10 +184,11 @@ export async function saveGift(_prev: FormState, formData: FormData): Promise<Fo
   if (costCents === null || costCents <= 0) return { error: "Enter the cost as a dollar amount, e.g. 45 or 45.50" };
   if (costCents > 100_000_00) return { error: "That cost looks too high — check the amount." };
 
-  // The buyer never comes from the form: a new present is bought by your household (or, for a
-  // shared person with no household, by you — not split); an edited one keeps its buyer
-  // (so an admin fixing it doesn't move it).
+  // A new present is bought by your household (or, for a shared person with no household, by you —
+  // not split). Only an admin can name someone else, and it's then saved exactly as if that person
+  // had added it. An edited present keeps its buyer (so an admin fixing it doesn't move it).
   let buyerId: string | null;
+  let buyer = { personId: session.personId, householdId: session.householdId };
   let occasion = data.occasion;
   let existingRecipients: string[] = [];
   if (data.id) {
@@ -201,7 +205,17 @@ export async function saveGift(_prev: FormState, formData: FormData): Promise<Fo
     buyerId = existing.buyerId;
     occasion = existing.occasion;
   } else {
-    buyerId = session.householdId;
+    const buyerPersonId = data.buyerPersonId ?? session.personId;
+    if (!canAddGiftFor(buyerPersonId, session)) return { error: "Only an admin can add presents for someone else." };
+    if (buyerPersonId !== session.personId) {
+      const person = await prisma.person.findUnique({
+        where: { id: buyerPersonId },
+        select: { id: true, householdId: true, canLogin: true, retired: true },
+      });
+      if (!person || !canBeBuyer(person)) return { error: "Choose who bought it from the list." };
+      buyer = { personId: person.id, householdId: person.householdId };
+    }
+    buyerId = buyer.householdId;
   }
 
   // Cross-check recipient IDs from the form against the database.
@@ -227,6 +241,10 @@ export async function saveGift(_prev: FormState, formData: FormData): Promise<Fo
   if (isHiddenFrom(recipientIds, session, people)) {
     return { error: "You can't add presents for yourself or your own household." };
   }
+  // A shared person has no household for the check above to catch, so check them directly.
+  if (!data.id && recipientIds.includes(buyer.personId)) {
+    return { error: "Whoever bought the present can't also be who it's for." };
+  }
 
   const fields = { occasion, year: data.year, buyerId, description: data.description, costCents, note: data.note ?? null };
 
@@ -249,7 +267,7 @@ export async function saveGift(_prev: FormState, formData: FormData): Promise<Fo
         const gift = await tx.gift.create({
           data: {
             ...fields,
-            enteredById: session.personId,
+            enteredById: buyer.personId,
             recipients: { create: recipientIds.map((personId) => ({ personId })) },
           },
           select: { id: true },

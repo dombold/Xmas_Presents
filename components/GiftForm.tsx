@@ -20,6 +20,9 @@ function wishLabel(w: WishOption) {
   return w.text ? (w.url ? `${w.text} (${linkLabel(w.url)})` : w.text) : w.url ? linkLabel(w.url) : "";
 }
 
+/** Someone an admin can add a present on behalf of. */
+export type BuyerOption = { id: string; name: string; householdId: string | null };
+
 type Props = {
   households: HouseholdRef[];
   people: PersonRef[];
@@ -29,6 +32,9 @@ type Props = {
   buyerId: string | null;
   /** Shown as "Bought by" — the household, or the person for an unsplit present. */
   buyerName: string;
+  /** Admins adding a new present: who it can be recorded as bought by (the viewer included).
+   *  Replaces the fixed buyerId / buyerName above, which stay the default. */
+  buyers?: BuyerOption[];
   /** The viewer's household — its members can't be chosen (presents for them are hidden from them). */
   viewerHouseholdId: string | null;
   /** The viewer can't choose themselves either. */
@@ -54,8 +60,9 @@ export default function GiftForm({
   households,
   people,
   year,
-  buyerId,
-  buyerName,
+  buyerId: defaultBuyerId,
+  buyerName: defaultBuyerName,
+  buyers,
   viewerHouseholdId,
   viewerPersonId,
   gift,
@@ -69,7 +76,16 @@ export default function GiftForm({
   const [chosenIds, setRecipientIds] = useState<string[]>(
     gift?.recipientIds ?? (initialWish ? [initialWish.personId] : []),
   );
-  const recipientIds = birthdayFor ? [birthdayFor.id] : chosenIds;
+  const [buyerPersonId, setBuyerPersonId] = useState(viewerPersonId);
+  const buyer = buyers?.find((b) => b.id === buyerPersonId);
+  const onBehalf = buyer !== undefined && buyer.id !== viewerPersonId;
+  const buyerId = buyer ? buyer.householdId : defaultBuyerId;
+  const buyerName = buyer ? (households.find((h) => h.id === buyer.householdId)?.name ?? buyer.name) : defaultBuyerName;
+  // Switching the buyer drops anyone they can't buy for (themselves or their household).
+  const boughtByOwn = (id: string) =>
+    buyer !== undefined &&
+    (id === buyer.id || (buyerId !== null && people.find((p) => p.id === id)?.householdId === buyerId));
+  const recipientIds = birthdayFor ? [birthdayFor.id] : chosenIds.filter((id) => !boughtByOwn(id));
   const [cost, setCost] = useState(gift ? (gift.costCents / 100).toFixed(2) : "");
   // All fields are controlled so they survive React's form reset when the server returns an error.
   const [description, setDescription] = useState(
@@ -134,10 +150,40 @@ export default function GiftForm({
       )}
       {chosenWish && <input type="hidden" name="wishlistItemId" value={chosenWish.id} />}
 
-      <p>
-        <span className="font-semibold">Bought by:</span> {buyerName}
-        {notSplit && <span className="text-muted"> (not shared)</span>}
-      </p>
+      {buyers ? (
+        <div>
+          <label htmlFor="buyer" className="block font-semibold">
+            Who bought it?
+          </label>
+          <p id="buyer-help" className="mt-1 text-sm text-muted">
+            As admin you can add a present for someone else. It&apos;s saved as if they added it, so they can edit it too.
+          </p>
+          <select
+            id="buyer"
+            name="buyerPersonId"
+            value={buyerPersonId}
+            onChange={(e) => setBuyerPersonId(e.target.value)}
+            aria-describedby="buyer-help"
+            className="input mt-2"
+          >
+            {buyers.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+                {b.id === viewerPersonId ? " (you)" : ""}
+              </option>
+            ))}
+          </select>
+          <p className="mt-2 text-sm">
+            <span className="font-semibold">Bought by:</span> {buyerName}
+            {notSplit && <span className="text-muted"> (not shared)</span>}
+          </p>
+        </div>
+      ) : (
+        <p>
+          <span className="font-semibold">Bought by:</span> {buyerName}
+          {notSplit && <span className="text-muted"> (not shared)</span>}
+        </p>
+      )}
 
       {birthdayFor ? (
         <p>
@@ -150,6 +196,7 @@ export default function GiftForm({
             Tick more than one for a joint present{notSplit ? "" : " — the cost is split between them"}.{" "}
             {viewerHouseholdId ? "You and your own household are" : "You are"} greyed out — presents for{" "}
             {viewerHouseholdId ? "them" : "you"} are kept hidden from you.
+            {onBehalf && ` ${buyerName} can't be chosen either, as the buyer.`}
           </p>
           <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {groups.map((g) => {
@@ -162,7 +209,7 @@ export default function GiftForm({
                   </p>
                   <ul className="space-y-1.5">
                     {g.members.map((p) => {
-                      const disabled = own || p.id === viewerPersonId;
+                      const disabled = own || p.id === viewerPersonId || p.id === buyer?.id;
                       return (
                         <li key={p.id} className={!own && disabled ? "opacity-50" : ""}>
                           <label

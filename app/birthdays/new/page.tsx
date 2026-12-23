@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/session";
 import { loadClaimableWishes, loadFamily } from "@/lib/queries";
 import { nextBirthdayYear } from "@/lib/birthdays";
+import { canBeBuyer } from "@/lib/permissions";
 import { isHiddenFrom } from "@/lib/split";
 import { now, parseYear } from "@/lib/years";
 
@@ -74,6 +75,14 @@ async function NewPresent({ searchParams }: { searchParams: PageProps<"/birthday
       year={year}
       buyerId={session.householdId}
       buyerName={households.find((h) => h.id === session.householdId)?.name ?? session.name}
+      buyers={
+        session.isAdmin
+          ? people.filter(
+              // Not the birthday person or their household: they can't be the buyer.
+              (p) => canBeBuyer(p) && !isHiddenFrom([person.id], { personId: p.id, householdId: p.householdId }, peopleById),
+            ).map(({ id, name, householdId }) => ({ id, name, householdId }))
+          : undefined
+      }
       viewerHouseholdId={session.householdId}
       viewerPersonId={session.personId}
       cancelHref={`/birthdays/${person.id}?year=${year}`}

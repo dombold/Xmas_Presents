@@ -38,6 +38,7 @@ Birthday presents and wishlist ideas are kept separate from Christmas ones (`occ
 Everyone signs in the first time with `FAMILY_PIN` and then has to choose their own PIN.
 Presents for a person's household are hidden from that household. Only the person who added a
 present, or an admin (`"admins"` in `data/family.json`), can edit it.
+An admin can also add a present on behalf of anyone who can sign in; it is saved as if that person had added it.
 
 Forgotten PIN (run on the server): `npm run pin:reset -- "Name"`. That person then signs in
 with the family PIN again and chooses a new one.

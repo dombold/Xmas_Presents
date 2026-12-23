@@ -7,6 +7,16 @@ export function canEditGift(gift: { enteredById: string | null }, viewer: Viewer
   return viewer.isAdmin || (gift.enteredById !== null && gift.enteredById === viewer.personId);
 }
 
+/** People a present can be recorded as bought by: everyone current who can sign in. */
+export function canBeBuyer(person: { canLogin: boolean; retired: boolean }): boolean {
+  return person.canLogin && !person.retired;
+}
+
+/** Your own presents, or, for an admin, a present added on someone else's behalf. */
+export function canAddGiftFor(buyerPersonId: string, viewer: Viewer): boolean {
+  return viewer.isAdmin || buyerPersonId === viewer.personId;
+}
+
 export type WishRef = {
   personId: string;
   addedById: string | null;
